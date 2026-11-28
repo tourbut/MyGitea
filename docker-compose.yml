@@ -61,6 +61,30 @@ services:
       # Localhost only; public access goes through cloudflared.
       - "127.0.0.1:3031:8080"
 
+  mcp-oauth:
+    image: python:3.13-alpine
+    container_name: gitea-mcp-oauth
+    restart: unless-stopped
+    depends_on:
+      - mcp
+    # OAuth discovery, /register, /authorize, /callback and /token for the
+    # public MCP URL. The tunnel routes those paths here and the rest to `mcp`.
+    command: ["python", "-u", "/app/server.py"]
+    environment:
+      PUBLIC_URL: https://gitea-mcp.knowslog.com
+      GITEA_PUBLIC_URL: https://gitea.knowslog.com
+      GITEA_INTERNAL_URL: http://gitea:3000
+      MCP_INTERNAL_URL: http://mcp:8080
+      # Public OAuth app `gitea-mcp (Claude)` (PKCE, no secret); not a secret.
+      CLIENT_ID: 82623830-2d90-438c-99b2-dcd03f62f606
+      # Non-loopback redirect URIs to accept; loopback (any port) is always accepted.
+      ALLOWED_REDIRECT_URIS: https://claude.ai/api/mcp/auth_callback
+    volumes:
+      - ./mcp-oauth/server.py:/app/server.py:ro
+    ports:
+      # Localhost only; public access goes through cloudflared.
+      - "127.0.0.1:3032:8080"
+
 volumes:
   gitea-data:
   runner-data:

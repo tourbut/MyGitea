@@ -3,3 +3,5 @@
 
 # runner registration token
 .env
+
+__pycache__/
