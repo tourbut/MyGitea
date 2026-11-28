@@ -67,6 +67,7 @@ Gitea has no dynamic client registration, so one public OAuth2 application (PKCE
 | `http://localhost:33418/callback` | Claude Code with `--callback-port 33418` (`localhost` must match exactly) |
 | `http://127.0.0.1/callback/U0OfHK4R5sou` | Codex (Gitea ignores the port on IP loopback; Codex derives the path, so re-check it with `codex mcp login --no-browser` after changing the URL or client ID) |
 | `http://127.0.0.1/callback` | generic loopback clients |
+| `http://localhost:33419/oauth/callback` | Orca bot tools via `mcp-remote` |
 
 Gitea issues 1-hour access tokens with refresh tokens; clients refresh without a secret.
 
@@ -96,6 +97,28 @@ Use the public URL: OAuth discovery names it as the resource, and the local URL 
 Without a local browser, add `--no-browser` to either login command, open the printed URL elsewhere, sign in to Gitea, approve, and paste the final `http://localhost:...`/`http://127.0.0.1:...` URL from the address bar back into the prompt.
 
 Check: `claude mcp list` / `codex mcp list` show `gitea` connected / logged in. Without a valid token the server answers 401, so "Connected" means the login works.
+
+### Orca bots
+
+`orca bot tools add <url>` refuses the server (no dynamic client registration), and `orca bot tools connect` does not sign in command tools. Use [`mcp-remote`](https://github.com/geelen/mcp-remote) with the static client ID instead.
+
+1. Put the client ID in a file outside this repo, e.g. `~/.config/gitea/mcp-oauth-client.json`: `{"client_id":"<client-id>"}`.
+2. Add an entry to the bot's `~/.orca/bots/<bot>/.orca/bot-tools.json` `servers` array. Writing the JSON directly avoids shell-quoting problems:
+
+   ```json
+   {"name": "gitea-mcp", "command": "npx", "args": ["-y", "mcp-remote@0.16.5", "https://gitea-mcp.knowslog.com/mcp", "33419",
+     "--static-oauth-client-info", "@/home/<user>/.config/gitea/mcp-oauth-client.json", "--auth-timeout", "300"]}
+   ```
+
+   Use a name other than `gitea`, which bots already inherit from Claude Code.
+3. Sign in once, outside the bot:
+
+   ```bash
+   npx -y -p mcp-remote@0.16.5 mcp-remote-client https://gitea-mcp.knowslog.com/mcp 33419 \
+     --static-oauth-client-info @$HOME/.config/gitea/mcp-oauth-client.json --auth-timeout 300
+   ```
+
+   Open the printed URL in a browser on this PC, approve, and the tokens land in `~/.mcp-auth`. Bots then start the tool without a browser and refresh the token themselves. The cache is keyed by server URL, so every bot with this entry shares the sign-in. If it is lost or the refresh token expires, repeat this step.
 
 ### claude.ai connectors
 
