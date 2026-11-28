@@ -4,7 +4,7 @@ import unittest
 
 os.environ.update(PUBLIC_URL="https://mcp.example", GITEA_PUBLIC_URL="https://git.example",
                   MCP_INTERNAL_URL="http://mcp:8080", CLIENT_ID="cid",
-                  ALLOWED_REDIRECT_URIS="https://claude.ai/api/mcp/auth_callback")
+                  ALLOWED_REDIRECT_URIS="https://claude.ai/api/mcp/auth_callback, https://claude.com/api/mcp/auth_callback")
 import server  # noqa: E402
 
 
@@ -12,7 +12,7 @@ class RedirectTest(unittest.TestCase):
     def test_allowed(self):
         for uri in ["http://localhost:33418/callback", "http://127.0.0.1:51234/callback/U0OfHK4R5sou",
                     "http://[::1]:9000/oauth/callback", "http://127.0.0.1/callback",
-                    "https://claude.ai/api/mcp/auth_callback"]:
+                    "https://claude.ai/api/mcp/auth_callback", "https://claude.com/api/mcp/auth_callback"]:
             self.assertTrue(server.redirect_ok(uri), uri)
 
     def test_rejected(self):
@@ -20,7 +20,7 @@ class RedirectTest(unittest.TestCase):
                     "http://localhost.evil.example/cb", "http://localhost@evil.example/cb",
                     "http://evil.example\\@localhost/cb", "http://localhost:1/a\\b", "http://user@localhost/cb",
                     "http://127.0.0.1/cb#x", "http://127.0.0.1/cb?next=https://evil.example",
-                    "https://claude.ai/api/mcp/auth_callback/../x", "javascript:alert(1)", "", None, ["x"]]:
+                    "https://claude.ai/api/mcp/auth_callback/../x", "https://claude.com/api/mcp/auth_callback/", "javascript:alert(1)", "", None, ["x"]]:
             self.assertFalse(server.redirect_ok(uri), uri)
 
 

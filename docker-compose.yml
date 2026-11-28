@@ -78,7 +78,7 @@ services:
       # Public OAuth app `gitea-mcp (Claude)` (PKCE, no secret); not a secret.
       CLIENT_ID: 82623830-2d90-438c-99b2-dcd03f62f606
       # Non-loopback redirect URIs to accept; loopback (any port) is always accepted.
-      ALLOWED_REDIRECT_URIS: https://claude.ai/api/mcp/auth_callback
+      ALLOWED_REDIRECT_URIS: https://claude.ai/api/mcp/auth_callback,https://claude.com/api/mcp/auth_callback
     volumes:
       - ./mcp-oauth/server.py:/app/server.py:ro
     ports:
