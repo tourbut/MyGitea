@@ -57,51 +57,53 @@ Workflows in `.github/workflows` run as-is when `.gitea/workflows` is absent. `a
 - The server holds no token. Every request needs `Authorization: Bearer <token>`, either a Gitea access token or a Gitea OAuth token, and acts as that user. Missing or rejected tokens get `401` with an OAuth challenge.
 - OAuth discovery names `https://gitea.knowslog.com` as the authorization server, so `GITEA_HOST` is the public URL, not `http://gitea:3000`.
 
-### Clients that can send a header (Claude Code, Codex, Gemini CLI, bots)
+### OAuth application
 
-1. Create an access token: Gitea → Settings → Applications → Generate New Token, or as admin:
+Gitea has no dynamic client registration, so one public OAuth2 application (PKCE, no secret) is registered under the owner's Settings → Applications: `gitea-mcp (Claude)`. Its client ID is used by every client below. Redirect URIs:
 
-   ```bash
-   docker exec -u git gitea gitea admin user generate-access-token \
-     --username <user> --token-name agents-mcp --raw \
-     --scopes write:repository,write:issue,write:user,write:organization,write:notification,read:misc,read:package
-   ```
+| URI | Client |
+|-----|--------|
+| `https://claude.ai/api/mcp/auth_callback` | claude.ai connectors (web, desktop, mobile) |
+| `http://localhost:33418/callback` | Claude Code with `--callback-port 33418` (`localhost` must match exactly) |
+| `http://127.0.0.1/callback/U0OfHK4R5sou` | Codex (Gitea ignores the port on IP loopback; Codex derives the path, so re-check it with `codex mcp login --no-browser` after changing the URL or client ID) |
+| `http://127.0.0.1/callback` | generic loopback clients |
 
-2. Keep it outside this repo, e.g. `~/.config/gitea/mcp.env` (mode 600) with `GITEA_MCP_TOKEN=<token>`, and export it into the environment the agents start from. Agent configs only reference the variable:
+Gitea issues 1-hour access tokens with refresh tokens; clients refresh without a secret.
 
-   - Claude Code (`~/.claude.json`, user scope):
+### Agent CLIs (OAuth, per user)
 
-     ```bash
-     claude mcp add --transport http --scope user gitea http://127.0.0.1:3031/mcp \
-       --header 'Authorization: Bearer ${GITEA_MCP_TOKEN}'
-     ```
+Use the public URL: OAuth discovery names it as the resource, and the local URL would not match.
 
-   - Codex (`~/.codex/config.toml`):
+- Claude Code (repeat per config dir, e.g. with `CLAUDE_CONFIG_DIR=...`):
 
-     ```toml
-     [mcp_servers.gitea]
-     url = "http://127.0.0.1:3031/mcp"
-     bearer_token_env_var = "GITEA_MCP_TOKEN"
-     ```
+  ```bash
+  claude mcp add --transport http --scope user gitea https://gitea-mcp.knowslog.com/mcp \
+    --client-id <client-id> --callback-port 33418
+  claude mcp login gitea            # or /mcp → gitea → Authenticate inside a session
+  ```
 
-   - Gemini CLI (`~/.gemini/settings.json`, under `mcpServers`):
+- Codex (`~/.codex/config.toml`), then `codex mcp login gitea`:
 
-     ```json
-     "gitea": {
-       "httpUrl": "http://127.0.0.1:3031/mcp",
-       "headers": { "Authorization": "Bearer ${GITEA_MCP_TOKEN}" }
-     }
-     ```
+  ```toml
+  [mcp_servers.gitea]
+  url = "https://gitea-mcp.knowslog.com/mcp"
 
-3. Check: `claude mcp list`, `gemini mcp list` show `gitea` connected (a bad token shows 401). `codex mcp list` does not connect; ask an agent for `get_me`.
+  [mcp_servers.gitea.oauth]
+  client_id = "<client-id>"
+  callback_url = "http://127.0.0.1/callback/U0OfHK4R5sou"
+  ```
 
-Off this PC, use `https://gitea-mcp.knowslog.com/mcp` with the same header.
+Without a local browser, add `--no-browser` to either login command, open the printed URL elsewhere, sign in to Gitea, approve, and paste the final `http://localhost:...`/`http://127.0.0.1:...` URL from the address bar back into the prompt.
 
-### Clients that only do OAuth (claude.ai connectors)
+Check: `claude mcp list` / `codex mcp list` show `gitea` connected / logged in. Without a valid token the server answers 401, so "Connected" means the login works.
 
-Gitea has no dynamic client registration, so a public OAuth2 application (PKCE, no secret) is registered once under the user's Settings → Applications: `gitea-mcp (Claude)`, redirect URIs `https://claude.ai/api/mcp/auth_callback` and `http://127.0.0.1/callback`.
+### claude.ai connectors
 
-Add a custom connector in claude.ai with URL `https://gitea-mcp.knowslog.com/mcp`, and enter that application's client ID under Advanced settings. Leave the client secret empty. Sign in to Gitea and approve when asked.
+Add a custom connector with URL `https://gitea-mcp.knowslog.com/mcp`, enter the client ID under Advanced settings, leave the secret empty, then sign in to Gitea and approve.
+
+### Bots and scripts (access token)
+
+Clients that cannot do OAuth send `Authorization: Bearer <Gitea access token>` (Settings → Applications → Generate New Token). Locally `http://127.0.0.1:3031/mcp` works too.
 
 - Upgrade: bump the image tag, then `docker compose pull mcp && docker compose up -d mcp`.
 - Revoke the token under Settings → Applications when no longer needed.
