@@ -4,7 +4,7 @@ Self-hosted Gitea at https://gitea.knowslog.com, served by Docker and exposed th
 
 ## Layout
 
-- `docker-compose.yml`: Gitea (SQLite) bound to `127.0.0.1:3030` only. Data lives in the Docker volume `mygitea_gitea-data`.
+- `docker-compose.yml`: Gitea (SQLite) bound to `127.0.0.1:3030` only, plus the Actions runner and the MCP server (`127.0.0.1:3031`). Data lives in the Docker volume `mygitea_gitea-data`.
 - Tunnel ingress (outside this repo, `~/.cloudflared/config.yml`):
 
   ```yaml
@@ -47,33 +47,50 @@ RUNNER_REGISTRATION_TOKEN=$(docker exec -u git gitea gitea actions generate-runn
 
 Workflows in `.github/workflows` run as-is when `.gitea/workflows` is absent. `actions/upload-artifact@v4+` and `download-artifact@v4+` fail on Gitea (`GHESNotSupportedError`); use `@v3`.
 
-## MCP (Claude Code)
+## MCP
 
-Uses the official [gitea-mcp](https://gitea.com/gitea/gitea-mcp) server via Docker.
+`mcp` service runs the official [gitea-mcp](https://gitea.com/gitea/gitea-mcp) server in streamable HTTP mode at `http://127.0.0.1:3031/mcp` (localhost only, not in the tunnel). It talks to Gitea over the compose network (`http://gitea:3000`).
+
+The server holds no token. Each client sends `Authorization: Bearer <Gitea token>` and acts as that user; without a valid token, tool calls fail.
 
 1. Create an access token: Gitea → Settings → Applications → Generate New Token, or as admin:
 
    ```bash
    docker exec -u git gitea gitea admin user generate-access-token \
-     --username <user> --token-name claude-code-mcp --raw \
+     --username <user> --token-name agents-mcp --raw \
      --scopes write:repository,write:issue,write:user,write:organization,write:notification,read:misc,read:package
    ```
 
-2. Register it with Claude Code (user scope; restart Claude Code afterwards):
+2. Keep it outside this repo, e.g. `~/.config/gitea/mcp.env` (mode 600) with `GITEA_MCP_TOKEN=<token>`, and export it into the environment the agents start from. Agent configs only reference the variable:
 
-   ```bash
-   claude mcp add --transport stdio --scope user gitea \
-     --env GITEA_ACCESS_TOKEN=<token> \
-     --env GITEA_HOST=https://gitea.knowslog.com \
-     -- docker run -i --rm -e GITEA_ACCESS_TOKEN -e GITEA_HOST docker.gitea.com/gitea-mcp-server:1.13.0
-   ```
+   - Claude Code (`~/.claude.json`, user scope):
 
-   Do not append `-t stdio`: the image sets the binary as `CMD`, so extra args replace it and the container fails to start. stdio is already the default.
+     ```bash
+     claude mcp add --transport http --scope user gitea http://127.0.0.1:3031/mcp \
+       --header 'Authorization: Bearer ${GITEA_MCP_TOKEN}'
+     ```
 
-3. Check: `claude mcp list` shows `gitea: ... ✔ Connected`. In a new session, ask Claude e.g. "gitea에서 내 정보 보여줘" (`get_me` tool).
+   - Codex (`~/.codex/config.toml`):
 
-- The token is stored in plain text in the Claude config (`.claude.json`, or `$CLAUDE_CONFIG_DIR/.claude.json`). Revoke it under Settings → Applications when no longer needed.
-- Upgrade: bump the image tag, then `claude mcp remove --scope user gitea` and re-add.
+     ```toml
+     [mcp_servers.gitea]
+     url = "http://127.0.0.1:3031/mcp"
+     bearer_token_env_var = "GITEA_MCP_TOKEN"
+     ```
+
+   - Gemini CLI (`~/.gemini/settings.json`, under `mcpServers`):
+
+     ```json
+     "gitea": {
+       "httpUrl": "http://127.0.0.1:3031/mcp",
+       "headers": { "Authorization": "Bearer ${GITEA_MCP_TOKEN}" }
+     }
+     ```
+
+3. Check: `claude mcp list`, `codex mcp list`, `gemini mcp list` show `gitea` connected; ask an agent for `get_me`.
+
+- Upgrade: bump the image tag, then `docker compose pull mcp && docker compose up -d mcp`.
+- Revoke the token under Settings → Applications when no longer needed.
 
 ## Notes
 

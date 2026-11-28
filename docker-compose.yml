@@ -44,6 +44,21 @@ services:
       # Job containers run on the host Docker daemon (root-equivalent access).
       - /var/run/docker.sock:/var/run/docker.sock
 
+  mcp:
+    image: docker.gitea.com/gitea-mcp-server:1.13.0
+    container_name: gitea-mcp
+    restart: unless-stopped
+    depends_on:
+      - gitea
+    # Streamable HTTP at /mcp. No token on the server: each client sends
+    # `Authorization: Bearer <Gitea token>` and acts as that user.
+    command: ["/app/gitea-mcp", "-t", "http"]
+    environment:
+      GITEA_HOST: http://gitea:3000
+    ports:
+      # Localhost only; not routed through cloudflared.
+      - "127.0.0.1:3031:8080"
+
 volumes:
   gitea-data:
   runner-data:
