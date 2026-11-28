@@ -77,7 +77,7 @@ Gitea has no dynamic client registration (DCR), so clients that only take a URL 
 
 Tokens are plain Gitea tokens; gitea-mcp still validates each one against Gitea.
 
-Allowed redirect URIs: any `http://localhost`, `http://127.0.0.1` or `http://[::1]` URI with any port and path (RFC 8252 loopback), plus the exact URIs in `ALLOWED_REDIRECT_URIS` (now only `https://claude.ai/api/mcp/auth_callback`). Anything else is refused, so the front is not an open redirector; add a new hosted client's callback there. The Gitea app needs no new entry per client: Gitea only ever sees `/callback`.
+Allowed redirect URIs: any `http://localhost`, `http://127.0.0.1` or `http://[::1]` URI with any port and path (RFC 8252 loopback), plus the exact URIs in `ALLOWED_REDIRECT_URIS` (now `https://claude.ai/api/mcp/auth_callback` and `https://claude.com/api/mcp/auth_callback`). Anything else is refused, so the front is not an open redirector; add a new hosted client's callback there. The Gitea app needs no new entry per client: Gitea only ever sees `/callback`.
 
 Restarting `mcp-oauth` voids sign-ins in progress (the `state` key is per process); clients just retry. Test: `python3 -m unittest discover mcp-oauth`.
 
