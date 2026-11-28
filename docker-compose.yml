@@ -44,6 +44,23 @@ services:
       # Job containers run on the host Docker daemon (root-equivalent access).
       - /var/run/docker.sock:/var/run/docker.sock
 
+  mcp:
+    image: docker.gitea.com/gitea-mcp-server:1.13.0
+    container_name: gitea-mcp
+    restart: unless-stopped
+    depends_on:
+      - gitea
+    # Streamable HTTP at /mcp. No token on the server: each request needs
+    # `Authorization: Bearer <Gitea token or Gitea OAuth token>`, else 401.
+    command: ["/app/gitea-mcp", "-t", "http", "-oauth"]
+    environment:
+      # OAuth names this host as the authorization server, so it must be public.
+      GITEA_HOST: https://gitea.knowslog.com
+      GITEA_MCP_PUBLIC_URL: https://gitea-mcp.knowslog.com
+    ports:
+      # Localhost only; public access goes through cloudflared.
+      - "127.0.0.1:3031:8080"
+
 volumes:
   gitea-data:
   runner-data:
