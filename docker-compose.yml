@@ -50,13 +50,15 @@ services:
     restart: unless-stopped
     depends_on:
       - gitea
-    # Streamable HTTP at /mcp. No token on the server: each client sends
-    # `Authorization: Bearer <Gitea token>` and acts as that user.
-    command: ["/app/gitea-mcp", "-t", "http"]
+    # Streamable HTTP at /mcp. No token on the server: each request needs
+    # `Authorization: Bearer <Gitea token or Gitea OAuth token>`, else 401.
+    command: ["/app/gitea-mcp", "-t", "http", "-oauth"]
     environment:
-      GITEA_HOST: http://gitea:3000
+      # OAuth names this host as the authorization server, so it must be public.
+      GITEA_HOST: https://gitea.knowslog.com
+      GITEA_MCP_PUBLIC_URL: https://gitea-mcp.knowslog.com
     ports:
-      # Localhost only; not routed through cloudflared.
+      # Localhost only; public access goes through cloudflared.
       - "127.0.0.1:3031:8080"
 
 volumes:

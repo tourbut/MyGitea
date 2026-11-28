@@ -10,9 +10,11 @@ Self-hosted Gitea at https://gitea.knowslog.com, served by Docker and exposed th
   ```yaml
   - hostname: gitea.knowslog.com
     service: http://127.0.0.1:3030
+  - hostname: gitea-mcp.knowslog.com
+    service: http://127.0.0.1:3031
   ```
 
-  DNS: `cloudflared tunnel route dns orca gitea.knowslog.com`. Tunnel runs as `systemctl --user ... cloudflared-orca.service`.
+  DNS: `cloudflared tunnel route dns orca <hostname>` for each. Tunnel runs as `systemctl --user ... cloudflared-orca.service`.
 
 ## Operate
 
@@ -49,9 +51,13 @@ Workflows in `.github/workflows` run as-is when `.gitea/workflows` is absent. `a
 
 ## MCP
 
-`mcp` service runs the official [gitea-mcp](https://gitea.com/gitea/gitea-mcp) server in streamable HTTP mode at `http://127.0.0.1:3031/mcp` (localhost only, not in the tunnel). It talks to Gitea over the compose network (`http://gitea:3000`).
+`mcp` service runs the official [gitea-mcp](https://gitea.com/gitea/gitea-mcp) server in streamable HTTP mode with `-oauth`:
 
-The server holds no token. Each client sends `Authorization: Bearer <Gitea token>` and acts as that user; without a valid token, tool calls fail.
+- Local: `http://127.0.0.1:3031/mcp`. Public: `https://gitea-mcp.knowslog.com/mcp` (tunnel).
+- The server holds no token. Every request needs `Authorization: Bearer <token>`, either a Gitea access token or a Gitea OAuth token, and acts as that user. Missing or rejected tokens get `401` with an OAuth challenge.
+- OAuth discovery names `https://gitea.knowslog.com` as the authorization server, so `GITEA_HOST` is the public URL, not `http://gitea:3000`.
+
+### Clients that can send a header (Claude Code, Codex, Gemini CLI, bots)
 
 1. Create an access token: Gitea → Settings → Applications → Generate New Token, or as admin:
 
@@ -87,7 +93,15 @@ The server holds no token. Each client sends `Authorization: Bearer <Gitea token
      }
      ```
 
-3. Check: `claude mcp list`, `codex mcp list`, `gemini mcp list` show `gitea` connected; ask an agent for `get_me`.
+3. Check: `claude mcp list`, `gemini mcp list` show `gitea` connected (a bad token shows 401). `codex mcp list` does not connect; ask an agent for `get_me`.
+
+Off this PC, use `https://gitea-mcp.knowslog.com/mcp` with the same header.
+
+### Clients that only do OAuth (claude.ai connectors)
+
+Gitea has no dynamic client registration, so a public OAuth2 application (PKCE, no secret) is registered once under the user's Settings → Applications: `gitea-mcp (Claude)`, redirect URIs `https://claude.ai/api/mcp/auth_callback` and `http://127.0.0.1/callback`.
+
+Add a custom connector in claude.ai with URL `https://gitea-mcp.knowslog.com/mcp`, and enter that application's client ID under Advanced settings. Leave the client secret empty. Sign in to Gitea and approve when asked.
 
 - Upgrade: bump the image tag, then `docker compose pull mcp && docker compose up -d mcp`.
 - Revoke the token under Settings → Applications when no longer needed.
