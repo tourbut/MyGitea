@@ -19,3 +19,5 @@ cache:
 
 container:
   network: mygitea_default
+  # Do not mount the host docker.sock into job containers: any CI code would get root on this server.
+  docker_host: "-"
